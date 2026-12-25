@@ -18,7 +18,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-MCP_URL = "http://127.0.0.1:8000/mcp"
+MCP_URL = f"{settings.PUBLIC_BASE_URL.rstrip('/')}/mcp"
 
 GENIE_MAX_DURATION_SECONDS = 150
 GEMINI_TIMEOUT_SECONDS = 45
@@ -765,7 +765,6 @@ async def run_genie_agent(
     usage_rounds = 0
 
     async with httpx2.AsyncClient(
-        base_url="http://127.0.0.1:8000",
         timeout=60.0,
         headers={
             "Authorization": f"Bearer {access_token}",
