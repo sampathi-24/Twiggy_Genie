@@ -1,7 +1,9 @@
 
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import FastAPI
+from mcp.server.transport_security import TransportSecuritySettings
 
 from app.core.config import settings
 from app.core.database import Base, engine
@@ -23,8 +25,32 @@ from app.mcp_server import mcp
 Base.metadata.create_all(bind=engine)
 
 
+# Determine the trusted public hostname from configuration.
+PUBLIC_HOST = urlparse(settings.PUBLIC_BASE_URL).hostname
+
+if not PUBLIC_HOST:
+    raise ValueError("PUBLIC_BASE_URL must contain a valid hostname")
+
+
+# Allow the production hostname and local development hosts.
+# DNS-rebinding protection remains enabled.
+mcp_transport_security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=[
+        PUBLIC_HOST,
+        f"{PUBLIC_HOST}:*",
+        "localhost",
+        "localhost:*",
+        "127.0.0.1",
+        "127.0.0.1:*",
+    ],
+)
+
+
 # Create the MCP Streamable HTTP application.
-mcp_app = mcp.streamable_http_app()
+mcp_app = mcp.streamable_http_app(
+    transport_security=mcp_transport_security,
+)
 
 
 # Manage the MCP session manager lifecycle.
@@ -53,6 +79,7 @@ app.include_router(cart_router)
 app.include_router(orders_router)
 app.include_router(genie_router)
 
+
 @app.get("/")
 def home():
     return {
@@ -72,5 +99,4 @@ def health_check():
 
 
 # Mount MCP last so existing FastAPI routes remain accessible.
-# The MCP app handles its own /mcp route.
 app.mount("/", mcp_app)
