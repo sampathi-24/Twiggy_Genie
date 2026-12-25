@@ -1,4 +1,4 @@
-# Twiggy Genie 🍽️
+# Twiggy Genie
 
 **An AI-powered food ordering assistant built with FastAPI, Google Gemini, and the Model Context Protocol (MCP).**
 
@@ -10,7 +10,7 @@ Twiggy Genie helps users discover restaurants, explore menus, manage carts, and 
 - **Restaurant search:** Search restaurants by city, cuisine, rating, and availability.
 - **Menu discovery:** Retrieve restaurant menus and available dishes.
 - **Cart management:** Add, update, remove, and view cart items.
-- **Order preview:** Review order details, totals, and delivery information before placing an order.
+- **Order preview:** Review order details, totals, and delivery information before placement.
 - **Order management:** Place, track, and cancel orders through authenticated API endpoints.
 - **User profiles:** Manage user details and delivery addresses.
 - **Dietary and allergen safeguards:** Apply dietary preferences and allergen checks when retrieving and handling menu items.
@@ -35,7 +35,6 @@ Twiggy Genie helps users discover restaurants, explore menus, manage carts, and 
 
 ```text
 Twiggy_Genie/
-│
 ├── app/
 │   ├── api/              # REST API routes
 │   ├── core/             # Configuration, database, security
@@ -44,14 +43,13 @@ Twiggy_Genie/
 │   ├── services/         # Business logic and AI services
 │   ├── main.py           # FastAPI application
 │   └── mcp_server.py     # MCP server and tools
-│
 ├── data/                 # Restaurant, dish, and intent datasets
 ├── scripts/              # Database, evaluation, and test scripts
 ├── tests/                # Automated tests
-│
 ├── .env.example          # Environment variable template
 ├── .gitignore
 ├── requirements.txt
+├── ARCHITECTURE.md
 └── README.md
 ```
 
@@ -60,11 +58,9 @@ Twiggy_Genie/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/Twiggy_Genie.git
+git clone https://github.com/sampathi-24/Twiggy_Genie.git
 cd Twiggy_Genie
 ```
-
-Replace `YOUR_GITHUB_USERNAME` with the GitHub account that hosts the repository.
 
 ### 2. Create a virtual environment
 
@@ -87,42 +83,118 @@ pip install -r requirements.txt
 
 ### 4. Configure environment variables
 
-Create your local `.env` file from the example:
+Create a local `.env` file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Open `.env` and provide your own values:
+Open `.env` and configure your own values:
 
 ```dotenv
 SECRET_KEY=your-secure-secret-key
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 GEMINI_API_KEY=your-google-gemini-api-key
-GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL=your-supported-gemini-model
 ```
 
 Get a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
 
-**Important:** Never commit your `.env` file or publish API keys, passwords, or other credentials.
+**Important:** Never commit `.env` files, API keys, passwords, or other credentials to GitHub. Use `.env.example` only as a template.
 
-### 5. Start the application
+### 5. Initialize and seed the database
+
+```bash
+python scripts/seed_database.py
+```
+
+This creates the database tables and loads the supplied restaurant and dish data. Existing records are not inserted again when the script is rerun.
+
+### 6. Start the application
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-The API will be available at:
+The local application will be available at:
 
-- Application: `http://127.0.0.1:8000/`
-- Health check: `http://127.0.0.1:8000/health`
-- Swagger documentation: `http://127.0.0.1:8000/docs`
-- MCP endpoint: `http://127.0.0.1:8000/mcp`
+| Service | URL |
+|---|---|
+| Application | http://127.0.0.1:8000/ |
+| Health check | http://127.0.0.1:8000/health |
+| Swagger documentation | http://127.0.0.1:8000/docs |
+| MCP endpoint | http://127.0.0.1:8000/mcp |
 
-The application creates its SQLite database tables during startup. Run the database seeding script if you need to populate the local database with the supplied dataset:
+The application creates database tables automatically when initialized.
 
-```bash
-python scripts/seed_database.py
+## Evaluation and Test Login
+
+Evaluators can create their own evaluation user using the evaluation-token endpoint. No shared username or password is required.
+
+### Create an evaluation token
+
+Send a `POST` request to:
+
+```text
+/api/eval/token
+```
+
+Example request body:
+
+```json
+{
+  "city": "Hyderabad",
+  "diet": "veg",
+  "allergens": ["peanuts"],
+  "budget": 500
+}
+```
+
+Supported diet values:
+
+- `veg`
+- `jain`
+- `eggetarian`
+- `nonveg`
+
+The `allergens` field accepts a list of strings. The budget must be a positive integer not exceeding 100000.
+
+A successful response contains:
+
+```json
+{
+  "access_token": "<your-access-token>",
+  "token_type": "bearer"
+}
+```
+
+Use the returned token as a Bearer token when accessing protected endpoints.
+
+In Swagger UI:
+
+1. Open `/docs`.
+2. Find **Evaluation – POST /api/eval/token**.
+3. Select **Try it out**.
+4. Enter the request body and execute.
+5. Copy the returned access token.
+6. Use the Swagger **Authorize** control to provide the Bearer token for protected operations.
+
+Each request creates a new evaluation user. The user's delivery address initially starts blank. Update the profile address through `PATCH /api/users/me` before testing order previews that require a saved delivery address.
+
+### Regular user registration
+
+Users can also create an account using:
+
+```text
+POST /api/auth/register
+```
+
+Registration requires an email, password, city, diet preference, and optional address, allergens, and budget.
+
+Existing users can authenticate using:
+
+```text
+POST /api/auth/login
 ```
 
 ## REST API Endpoints
@@ -153,7 +225,7 @@ See `/docs` for request schemas, response models, and authentication details.
 
 ## MCP Tools
 
-Twiggy Genie exposes the following tools through its MCP server:
+Twiggy Genie exposes eight tools through its MCP server:
 
 1. `search_restaurants` — Search for restaurants.
 2. `get_menu` — Retrieve restaurant menus.
@@ -164,18 +236,59 @@ Twiggy Genie exposes the following tools through its MCP server:
 7. `track_order` — Track an order.
 8. `cancel_order` — Cancel an order.
 
-**Order safety:** The Gemini agent's tool allowlist intentionally excludes `place_order`. The agent can prepare and preview an order, while order placement is handled through the application's explicit confirmation workflow. Additional confirmation is required for orders above ₹2,000.
+### Order confirmation workflow
 
-## Safety and Guardrails
+The Gemini agent's tool allowlist intentionally excludes `place_order`. The agent can prepare and preview an order, but placement requires explicit confirmation through the order workflow.
 
-- User authentication and access control.
+Additional confirmation is required for orders exceeding ₹2,000.
+
+## Safety and AI Guardrails
+
+- Authenticated access and user-specific operations.
 - Dietary preference and allergen filtering.
 - Validation of menu and cart operations.
 - Restaurant descriptions are treated as untrusted data rather than instructions.
 - Restaurant descriptions are not exposed as instructions to the AI agent.
 - User location or city should not be guessed when it has not been explicitly provided.
 - Order placement requires explicit confirmation.
+- Confirmation ownership, expiry, and reuse are validated.
 - Higher-value orders require additional confirmation.
+
+## Feature Status
+
+| Feature | Status |
+|---|---|
+| User registration and authentication | Implemented |
+| Evaluation-token generation | Implemented |
+| Restaurant search | Implemented |
+| Menu retrieval | Implemented |
+| Dietary and allergen filtering | Implemented |
+| Cart operations | Implemented |
+| Order preview | Implemented |
+| Explicit order confirmation | Implemented |
+| Order tracking and cancellation | Implemented |
+| Gemini conversational integration | Implemented |
+| MCP server and food-ordering tools | Implemented |
+| Automated guardrail tests | Implemented |
+| Public cloud deployment | Pending |
+
+## AI Usage Log
+
+Google Gemini is used as the conversational AI model for understanding food-ordering requests and coordinating application functionality.
+
+The AI integration uses MCP tools to interact with restaurant search, menu retrieval, cart operations, order previews, and order-related workflows.
+
+AI-assisted development was used during implementation and debugging, including help with code structure, documentation, test design, and troubleshooting.
+
+Important design decisions include:
+
+- Treating restaurant-provided descriptions as untrusted input.
+- Keeping dietary and allergen restrictions in application-side validation.
+- Separating order preview from order placement.
+- Requiring explicit confirmation before placing an order.
+- Applying additional confirmation for orders above ₹2,000.
+
+The application uses deterministic backend validation for important safety and business rules rather than relying only on AI-generated responses.
 
 ## Testing
 
@@ -185,9 +298,19 @@ Run the automated test suite:
 python -m pytest -v
 ```
 
-Additional scripts are available in `scripts/` for Gemini connectivity, MCP connection checks, guardrail validation, and assistant evaluation.
+The latest recorded local verification run passed all **9 automated tests**:
 
-The project has passed **9 automated tests** in its recorded local verification run. Evaluation scripts are included so the assistant can be tested against the supplied intent dataset.
+- Gemini connection test.
+- MCP confirmation reuse protection.
+- Expired confirmation protection.
+- Cross-user access protection.
+- High-value order confirmation.
+- Invalid authentication handling.
+- Prompt-injection isolation.
+- Positive order confirmation.
+- Negative order confirmation.
+
+Additional scripts are available in `scripts/` for Gemini connectivity, MCP connection checks, guardrail validation, and assistant evaluation.
 
 ## Dataset
 
@@ -195,19 +318,23 @@ The `data/` directory contains restaurant, dish, and sample intent data used by 
 
 The supplied dataset includes:
 
-- 120 restaurants
-- 3,000 dishes
-- 40 sample user intents
-- Restaurant data across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune
+- 120 restaurants.
+- 3,000 dishes.
+- 40 sample user intents.
+- Restaurant data across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.
 
 Refer to `data/README.md` for dataset details and usage notes.
 
 ## Future Improvements
 
-- Deploy the application to a cloud hosting platform.
+- Deploy the application to a persistent cloud hosting platform.
 - Improve response latency and resilience to temporary AI API failures.
 - Expand automated evaluation and test coverage.
 - Improve monitoring and production observability.
+
+## Architecture
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the system architecture, application structure, database design, MCP integration, order workflow, security controls, and design trade-offs.
 
 ## Author
 
