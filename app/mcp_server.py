@@ -30,6 +30,10 @@ from app.services.tracking_service import (
 from app.services.pending_order_service import save_pending_order
 
 
+# Use the configured public URL instead of hardcoding localhost.
+PUBLIC_BASE_URL = settings.PUBLIC_BASE_URL.rstrip("/")
+
+
 class TwiggyTokenVerifier(TokenVerifier):
     async def verify_token(self, token: str) -> AccessToken | None:
         try:
@@ -82,8 +86,10 @@ mcp = MCPServer(
     ),
     token_verifier=TwiggyTokenVerifier(),
     auth=AuthSettings(
-        issuer_url=AnyHttpUrl("http://localhost:8000"),
-        resource_server_url=AnyHttpUrl("http://localhost:8000/mcp"),
+        issuer_url=AnyHttpUrl(PUBLIC_BASE_URL),
+        resource_server_url=AnyHttpUrl(
+            f"{PUBLIC_BASE_URL}/mcp"
+        ),
         required_scopes=[],
         validate_token_resource=False,
     ),
