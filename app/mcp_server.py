@@ -1,3 +1,4 @@
+
 import jwt
 from pydantic import AnyHttpUrl
 
@@ -294,8 +295,11 @@ def cancel_order(order_id: str):
     with SessionLocal() as db:
         user = get_authenticated_user(db)
 
-        return cancel_order_service(
-            db=db,
-            user_id=user.id,
-            order_id=order_id,
-        )
+        try:
+            return cancel_order_service(
+                db=db,
+                user_id=user.id,
+                order_id=order_id,
+            )
+        except ValueError as error:
+            return {"error": str(error)}
