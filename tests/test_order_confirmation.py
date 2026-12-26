@@ -4,11 +4,14 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base
+from app.core.database import Base, get_db
+from app.core.dependencies import get_current_user
 from app.models import (
     User,
     Restaurant,
@@ -18,6 +21,7 @@ from app.models import (
     PendingOrderAction,
 )
 from app.services import order_confirmation_service as confirmation_service
+from app.api import genie as genie_api
 
 
 @pytest.fixture
@@ -250,4 +254,94 @@ def test_explicit_natural_language_confirmation_calls_placement_once(
         user=user,
         confirmation_id=confirmation.id,
         confirm_over_2000=False,
+    )
+
+
+def test_genie_confirmation_endpoint_returns_order_dictionary(
+    db,
+    pending_order,
+    monkeypatch,
+):
+    user, confirmation, pending = pending_order
+
+    test_app = FastAPI()
+    test_app.include_router(genie_api.router)
+
+    def override_get_db():
+        yield db
+
+    def override_get_current_user():
+        return user
+
+    test_app.dependency_overrides[get_db] = override_get_db
+    test_app.dependency_overrides[
+        get_current_user
+    ] = override_get_current_user
+
+    order_result = {
+        "order_id": "MOCK-ORDER-003",
+        "restaurant_id": "TEST01",
+        "status": "PLACED",
+        "delivery_address": user.address,
+        "items": [
+            {
+                "dish_id": "TESTD01",
+                "dish_name": "Test Idli",
+                "quantity": 1,
+                "unit_price": 100,
+                "total_price": 100,
+            }
+        ],
+        "subtotal": 100,
+        "delivery_fee": 30,
+        "total_amount": 130,
+        "estimated_delivery_minutes": 30,
+    }
+
+    monkeypatch.setattr(
+        genie_api,
+        "get_pending_order",
+        Mock(return_value=pending),
+    )
+
+    confirmation_mock = Mock(
+        return_value={
+            "status": "placed",
+            "message": "Your order has been placed successfully.",
+            "order": order_result,
+        }
+    )
+
+    monkeypatch.setattr(
+        genie_api,
+        "confirm_pending_order",
+        confirmation_mock,
+    )
+
+    with TestClient(test_app) as client:
+        response = client.post(
+            "/api/genie/chat",
+            json={
+                "message": (
+                    "Yes, I explicitly confirm. Place my order."
+                )
+            },
+            headers={
+                "Authorization": "Bearer test-token",
+            },
+        )
+
+    assert response.status_code == 200
+
+    response_data = response.json()
+
+    assert response_data["status"] == "placed"
+    assert response_data["order"]["order_id"] == "MOCK-ORDER-003"
+    assert response_data["order"]["status"] == "PLACED"
+    assert response_data["order"]["total_amount"] == 130
+
+    confirmation_mock.assert_called_once_with(
+        db=db,
+        user=user,
+        user_message="Yes, I explicitly confirm. Place my order.",
     )
