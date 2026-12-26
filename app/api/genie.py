@@ -1,3 +1,4 @@
+
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -81,6 +82,7 @@ async def genie_chat(
     token: str = Depends(oauth2_scheme),
 ):
     message = request.message.strip()
+
     if not message:
         raise HTTPException(
             status_code=400,
@@ -88,9 +90,12 @@ async def genie_chat(
         )
 
     normalized = normalize_message(message)
-    pending = get_pending_order(db=db, user_id=current_user.id)
+    pending = get_pending_order(
+        db=db,
+        user_id=current_user.id,
+    )
 
-    # Preserve the existing explicit confirmation/rejection workflow.
+    # Preserve the explicit confirmation/rejection workflow.
     if pending and (
         normalized in AFFIRMATIVE_MESSAGES
         or normalized in NEGATIVE_MESSAGES
@@ -103,28 +108,10 @@ async def genie_chat(
             )
 
             if result["status"] == "placed":
-                order = result["order"]
                 return {
                     "reply": result["message"],
                     "status": result["status"],
-                    "order": {
-                        "order_id": order.id,
-                        "status": order.status,
-                        "delivery_address": order.delivery_address,
-                        "subtotal": order.subtotal,
-                        "delivery_fee": order.delivery_fee,
-                        "total_amount": order.total_amount,
-                        "estimated_delivery_minutes": order.estimated_delivery_minutes,
-                        "items": [
-                            {
-                                "dish_name": item.dish_name,
-                                "quantity": item.quantity,
-                                "unit_price": item.unit_price,
-                                "total_price": item.total_price,
-                            }
-                            for item in order.items
-                        ],
-                    },
+                    "order": result["order"],
                 }
 
             return {
@@ -139,9 +126,12 @@ async def genie_chat(
                 detail=str(exc),
             ) from exc
 
-    # An unrelated message invalidates the previous preview as before.
+    # An unrelated message invalidates the previous preview.
     if pending:
-        clear_pending_order(db=db, user_id=current_user.id)
+        clear_pending_order(
+            db=db,
+            user_id=current_user.id,
+        )
 
     try:
         result = await run_genie_agent(
@@ -152,13 +142,18 @@ async def genie_chat(
                 "allergens": current_user.allergens or [],
             },
         )
+
         return result
 
     except Exception as exc:
         genie_error = find_genie_error(exc)
 
         if isinstance(genie_error, GeminiQuotaError):
-            logger.warning("Gemini quota limit reached: %s", genie_error)
+            logger.warning(
+                "Gemini quota limit reached: %s",
+                genie_error,
+            )
+
             raise HTTPException(
                 status_code=429,
                 detail=str(genie_error),
@@ -166,7 +161,11 @@ async def genie_chat(
             ) from exc
 
         if isinstance(genie_error, GeminiUnavailableError):
-            logger.warning("Gemini temporarily unavailable: %s", genie_error)
+            logger.warning(
+                "Gemini temporarily unavailable: %s",
+                genie_error,
+            )
+
             raise HTTPException(
                 status_code=503,
                 detail=str(genie_error),
@@ -174,6 +173,7 @@ async def genie_chat(
             ) from exc
 
         logger.exception("Genie agent failed:")
+
         raise HTTPException(
             status_code=500,
             detail=(
