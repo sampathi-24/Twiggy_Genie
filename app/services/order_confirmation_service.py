@@ -28,6 +28,7 @@ AFFIRMATIVE_MESSAGES = {
     "i confirm",
     "i approve",
     "please place the order",
+    "yes i explicitly confirm place my order",
 }
 
 NEGATIVE_MESSAGES = {

@@ -215,3 +215,39 @@ def test_negative_confirmation_never_calls_placement(
         .first()
         is None
     )
+
+
+def test_explicit_natural_language_confirmation_calls_placement_once(
+    db,
+    pending_order,
+    monkeypatch,
+):
+    user, confirmation, pending = pending_order
+
+    fake_order = Mock()
+    fake_order.id = "MOCK-ORDER-002"
+    fake_order.status = "PLACED"
+
+    placement_mock = Mock(return_value=fake_order)
+
+    monkeypatch.setattr(
+        confirmation_service,
+        "place_order_service",
+        placement_mock,
+    )
+
+    result = confirmation_service.confirm_pending_order(
+        db=db,
+        user=user,
+        user_message="Yes, I explicitly confirm. Place my order.",
+    )
+
+    assert result["status"] == "placed"
+    assert result["order"] is fake_order
+
+    placement_mock.assert_called_once_with(
+        db=db,
+        user=user,
+        confirmation_id=confirmation.id,
+        confirm_over_2000=False,
+    )
