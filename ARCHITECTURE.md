@@ -3,11 +3,13 @@
 
 ## 1. Overview
 
-Twiggy Genie is an AI-powered food ordering application built with FastAPI, Google Gemini, Model Context Protocol (MCP), SQLAlchemy, and SQLite.
+Twiggy Genie is an AI-powered food ordering application built with FastAPI, Google Gemini, the Model Context Protocol (MCP), SQLAlchemy, and relational database support.
 
 The application allows authenticated users to discover restaurants, explore menus, manage shopping carts, preview orders, place confirmed orders, and track or cancel eligible orders.
 
 The AI assistant uses Gemini to understand natural-language requests and interact with application capabilities through controlled tools.
+
+The application uses SQLite for local development and PostgreSQL hosted on Neon for production. The FastAPI application is deployed on Render.
 
 ## 2. Technology Stack
 
@@ -17,19 +19,22 @@ The AI assistant uses Gemini to understand natural-language requests and interac
 | AI model | Google Gemini |
 | AI integration | Google GenAI SDK |
 | Tool integration | Model Context Protocol (MCP) |
-| Database | SQLite |
+| Local development database | SQLite |
+| Production database | PostgreSQL (Neon) |
 | ORM | SQLAlchemy |
 | Data validation | Pydantic |
 | Authentication | JWT |
 | Password security | Argon2 |
 | Testing | Pytest |
 | API documentation | Swagger / OpenAPI |
+| Application hosting | Render |
 
 ## 3. High-Level Architecture
 
 ```mermaid
 flowchart TD
-    U[User / Client] --> API[FastAPI Application]
+    U[User / Client] --> RENDER[Render Web Service]
+    RENDER --> API[FastAPI Application]
 
     API --> AUTH[Authentication and JWT]
     API --> ROUTES[REST API Routers]
@@ -43,13 +48,27 @@ flowchart TD
     VERIFY --> SERVICES[Business Logic Services]
 
     ROUTES --> SERVICES
-
     SERVICES --> DIET[Diet and Allergen Validation]
     SERVICES --> ORDER[Cart and Order Processing]
 
-    DIET --> DB[(SQLite Database)]
+    DIET --> DB[(Configured SQL Database)]
     ORDER --> DB
+
+    DB --> SQLITE[SQLite - Local]
+    DB --> POSTGRES[PostgreSQL - Neon Production]
 ```
+
+### Production deployment
+
+The production application is hosted on Render and connects to a PostgreSQL database hosted on Neon.
+
+The local development environment uses SQLite. SQLAlchemy provides the ORM layer for database operations, keeping database access separate from business logic.
+
+Production URLs:
+
+- Application: https://twiggy-genie-hw9f.onrender.com
+- API documentation: https://twiggy-genie-hw9f.onrender.com/docs
+- MCP endpoint: https://twiggy-genie-hw9f.onrender.com/mcp
 
 ## 4. Application Structure
 
@@ -111,7 +130,12 @@ Twiggy_Genie/
 
 ## 5. Database Design
 
-Twiggy Genie uses SQLite with SQLAlchemy ORM.
+Twiggy Genie uses SQLAlchemy ORM with two database configurations:
+
+- **Local development:** SQLite.
+- **Production deployment:** PostgreSQL hosted on Neon.
+
+The application uses the configured database connection, allowing the same business logic and ORM models to work across both environments.
 
 ### Database entities
 
@@ -151,11 +175,12 @@ erDiagram
 - UUIDs are used for user, cart, order, and confirmation-related identifiers.
 - Restaurant and dish records use string identifiers.
 - Foreign keys maintain relationships between database entities.
-- SQLite foreign-key enforcement is enabled.
+- Foreign-key relationships are enforced by the configured relational database.
 - Cart items have a unique constraint on the combination of cart and dish.
 - Order items preserve dish names and prices as order-time snapshots.
 - Dietary restrictions and allergen lists are stored as JSON fields.
 - Order confirmation records preserve the preview details and expiry information.
+- SQLAlchemy provides a consistent ORM layer across local and production database configurations.
 
 ## 6. Gemini and MCP Integration
 
@@ -174,6 +199,8 @@ The MCP server exposes eight application tools:
 
 The MCP server uses a custom JWT token verifier to identify authenticated users.
 
+The tools registered on the MCP server are separate from the tools permitted to the Gemini agent. In particular, the Gemini-facing tool allowlist excludes direct `place_order` execution. Order placement is handled through the application's explicit confirmation workflow.
+
 ### AI request flow
 
 ```mermaid
@@ -183,12 +210,12 @@ sequenceDiagram
     participant G as Gemini Agent
     participant M as MCP Server
     participant S as Business Services
-    participant D as SQLite
+    participant D as Configured Database
 
     U->>A: Natural-language request
     A->>G: Process user message
     G->>G: Understand intent
-    G->>M: Request appropriate tool
+    G->>M: Request permitted tool
     M->>M: Verify authentication
     M->>S: Execute tool
     S->>D: Read or update data
@@ -198,8 +225,6 @@ sequenceDiagram
     G-->>A: Generate response
     A-->>U: Return assistant response
 ```
-
-The AI-facing tool permissions are controlled separately from the tools registered on the MCP server. Order placement follows an explicit confirmation workflow rather than being treated as an ordinary search or menu operation.
 
 ## 7. Order Confirmation Workflow
 
@@ -237,9 +262,11 @@ Business services enforce important commerce restrictions independently of the A
 
 ## 9. Design Trade-offs
 
-### SQLite
+### SQLite and PostgreSQL
 
-SQLite provides a lightweight database that is simple to configure and suitable for a self-contained prototype. A production deployment with multiple concurrent users may benefit from PostgreSQL.
+SQLite provides a lightweight database for local development and testing. PostgreSQL hosted on Neon is used for the production deployment.
+
+Using SQLAlchemy allows the application to share its ORM models and business logic across both database environments.
 
 ### SQLAlchemy ORM
 
@@ -261,15 +288,29 @@ Separating order preview from order placement reduces accidental purchases and g
 
 Potential improvements include:
 
-- Production database migration to PostgreSQL.
-- Cloud deployment with persistent database storage.
 - Improved AI response latency and retry handling.
-- More extensive automated integration tests.
+- More extensive automated integration and end-to-end tests.
 - Structured monitoring and observability.
 - Improved evaluation coverage and conversation-quality measurements.
 - Production-grade rate limiting and operational monitoring.
+- Further optimization of database queries and application performance.
 
----
+## 11. Deployment
+
+The application is deployed as a FastAPI web service on Render.
+
+The production environment uses PostgreSQL hosted on Neon. Local development and testing use SQLite.
+
+The deployed application provides:
+
+- REST API endpoints for application functionality.
+- Swagger / OpenAPI documentation for API exploration.
+- An authenticated MCP endpoint for tool integration.
+- A health endpoint for checking application and database connectivity.
+
+Live deployment:
+
+https://twiggy-genie-hw9f.onrender.com
 
 ## Author
 
