@@ -1,20 +1,28 @@
+
 # Twiggy Genie
 
 **An AI-powered food ordering assistant built with FastAPI, Google Gemini, and the Model Context Protocol (MCP).**
 
 Twiggy Genie helps users discover restaurants, explore menus, manage carts, and prepare food orders through a conversational AI assistant. It combines a REST API with MCP tools to connect the AI agent to food-ordering functionality.
 
+## Live Demo
+
+- **Live API:** https://twiggy-genie-hw9f.onrender.com
+- **Swagger Documentation:** https://twiggy-genie-hw9f.onrender.com/docs
+- **MCP Endpoint:** https://twiggy-genie-hw9f.onrender.com/mcp
+- **GitHub Repository:** https://github.com/sampathi-24/Twiggy_Genie
+
 ## Features
 
 - **AI food-ordering assistant:** Conversational restaurant and dish discovery using Google Gemini.
 - **Restaurant search:** Search restaurants by city, cuisine, rating, and availability.
 - **Menu discovery:** Retrieve restaurant menus and available dishes.
-- **Cart management:** Add, update, remove, and view cart items.
+- **Cart management:** Add, update, remove, clear, and view cart items.
 - **Order preview:** Review order details, totals, and delivery information before placement.
 - **Order management:** Place, track, and cancel orders through authenticated API endpoints.
 - **User profiles:** Manage user details and delivery addresses.
 - **Dietary and allergen safeguards:** Apply dietary preferences and allergen checks when retrieving and handling menu items.
-- **MCP integration:** Expose food-ordering capabilities through MCP tools.
+- **MCP integration:** Expose food-ordering capabilities through eight MCP tools.
 - **Evaluation support:** Includes scripts for testing Gemini connectivity, MCP behavior, guardrails, and assistant performance.
 
 ## Technology Stack
@@ -25,10 +33,12 @@ Twiggy Genie helps users discover restaurants, explore menus, manage carts, and 
 | AI model | Google Gemini |
 | AI integration | Google GenAI SDK |
 | Agent tools | Model Context Protocol (MCP) |
-| Database | SQLite, SQLAlchemy |
+| Database | SQLite (local), PostgreSQL with Neon (production) |
+| ORM | SQLAlchemy |
 | Validation | Pydantic |
 | Authentication | JWT |
 | Testing | Pytest |
+| Deployment | Render |
 | API documentation | Swagger UI |
 
 ## Project Structure
@@ -89,7 +99,7 @@ Create a local `.env` file:
 Copy-Item .env.example .env
 ```
 
-Open `.env` and configure your own values:
+Configure your own environment values:
 
 ```dotenv
 SECRET_KEY=your-secure-secret-key
@@ -98,9 +108,11 @@ GEMINI_API_KEY=your-google-gemini-api-key
 GEMINI_MODEL=your-supported-gemini-model
 ```
 
+Configure the database URL and other required settings according to `.env.example`.
+
 Get a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
 
-**Important:** Never commit `.env` files, API keys, passwords, or other credentials to GitHub. Use `.env.example` only as a template.
+**Important:** Never commit `.env` files, API keys, passwords, database credentials, or other secrets to GitHub.
 
 ### 5. Initialize and seed the database
 
@@ -121,11 +133,11 @@ The local application will be available at:
 | Service | URL |
 |---|---|
 | Application | http://127.0.0.1:8000/ |
-| Health check | http://127.0.0.1:8000/health |
+| Health check | http://127.0.0.1:8000/api/health |
 | Swagger documentation | http://127.0.0.1:8000/docs |
 | MCP endpoint | http://127.0.0.1:8000/mcp |
 
-The application creates database tables automatically when initialized.
+The application initializes database tables when started.
 
 ## Evaluation and Test Login
 
@@ -145,7 +157,7 @@ Example request body:
 {
   "city": "Hyderabad",
   "diet": "veg",
-  "allergens": ["peanuts"],
+  "allergens": ["peanut"],
   "budget": 500
 }
 ```
@@ -206,6 +218,7 @@ Authenticated endpoints require the appropriate access token.
 | POST | `/api/auth/register` | Register a user |
 | POST | `/api/auth/login` | Log in |
 | POST | `/api/eval/token` | Generate an evaluation user token |
+| GET | `/api/health` | Check application health |
 | GET | `/api/restaurants/search` | Search restaurants |
 | GET | `/api/restaurants/{restaurant_id}/menu` | Retrieve a restaurant menu |
 | POST | `/api/cart/items` | Add an item to the cart |
@@ -242,6 +255,8 @@ The Gemini agent's tool allowlist intentionally excludes `place_order`. The agen
 
 Additional confirmation is required for orders exceeding ₹2,000.
 
+The backend validates confirmation ownership, expiry, and reuse to prevent unauthorized or repeated order placement.
+
 ## Safety and AI Guardrails
 
 - Authenticated access and user-specific operations.
@@ -249,10 +264,13 @@ Additional confirmation is required for orders exceeding ₹2,000.
 - Validation of menu and cart operations.
 - Restaurant descriptions are treated as untrusted data rather than instructions.
 - Restaurant descriptions are not exposed as instructions to the AI agent.
-- User location or city should not be guessed when it has not been explicitly provided.
+- User city is not invented when it has not been explicitly provided.
 - Order placement requires explicit confirmation.
 - Confirmation ownership, expiry, and reuse are validated.
-- Higher-value orders require additional confirmation.
+- Orders exceeding ₹2,000 require additional confirmation.
+- Users cannot access or modify another user's orders.
+
+Important safety and business rules are enforced by backend validation rather than relying only on AI-generated responses.
 
 ## Feature Status
 
@@ -270,7 +288,8 @@ Additional confirmation is required for orders exceeding ₹2,000.
 | Gemini conversational integration | Implemented |
 | MCP server and food-ordering tools | Implemented |
 | Automated guardrail tests | Implemented |
-| Public cloud deployment | Pending |
+| Public GitHub repository | Available |
+| Cloud deployment | Live on Render |
 
 ## AI Usage Log
 
@@ -298,9 +317,11 @@ Run the automated test suite:
 python -m pytest -v
 ```
 
-The latest recorded local verification run passed all **9 automated tests**:
+The latest local verification run passed all **11 automated tests**.
 
-- Gemini connection test.
+The test suite covers:
+
+- Gemini connection.
 - MCP confirmation reuse protection.
 - Expired confirmation protection.
 - Cross-user access protection.
@@ -309,6 +330,8 @@ The latest recorded local verification run passed all **9 automated tests**:
 - Prompt-injection isolation.
 - Positive order confirmation.
 - Negative order confirmation.
+- Natural-language order confirmation.
+- Order confirmation response regression.
 
 Additional scripts are available in `scripts/` for Gemini connectivity, MCP connection checks, guardrail validation, and assistant evaluation.
 
@@ -327,10 +350,10 @@ Refer to `data/README.md` for dataset details and usage notes.
 
 ## Future Improvements
 
-- Deploy the application to a persistent cloud hosting platform.
 - Improve response latency and resilience to temporary AI API failures.
 - Expand automated evaluation and test coverage.
 - Improve monitoring and production observability.
+- Enhance conversational understanding and recommendation quality.
 
 ## Architecture
 
